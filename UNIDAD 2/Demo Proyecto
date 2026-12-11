@@ -1,0 +1,224 @@
+// Sistema de Control de Volumen, Creatina y Progreso (ESPE)
+// Integracion de Estructuras y Archivos (RF01 - RF08)
+// CRUD en archivos: Create (Crear), Read (Leer), Update (Actualizar)
+// Nota CRUD: Delete (Eliminar) no se incluye para conservar el historial intacto
+// Autor: Luis Mateo Ayala Guala | NRC: 36466
+
+// Librerias
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+#include <direct.h>
+
+// Constantes del sistema
+#define CARPETA "GYM_CONTROL"
+#define ARCHIVO_PERFIL "GYM_CONTROL/PERFIL_ATLETA.txt"
+#define ARCHIVO_SESIONES "GYM_CONTROL/HISTORIAL_SESIONES.txt"
+#define LIMITE_SERIES 10
+#define FACTOR_CREATINA 0.1f
+#define FRECUENCIA_PESAJE 7
+
+// Estructura 1: Datos biometricos y suplementacion del atleta
+typedef struct
+{
+    char nombre[50];
+    float pesoActual;
+    float pesoAnterior;
+    float dosisCreatina;
+    int totalSesiones;
+    int sesionesDesdePesaje;
+} PerfilAtleta;
+
+// Estructura 2: Registro de cada sesion de entrenamiento
+typedef struct
+{
+    int numSesion;
+    char grupoMuscular[30];
+    int numEjercicios;
+    int totalSeries;
+    int totalReps;
+    int margenBasura;
+    char estado[20];
+    float pesoRegistrado;
+    float dosisCreatina;
+} SesionEntrenamiento;
+
+// Prototipos de funciones
+void limpiarBuffer(void);
+void crearCarpeta(void);
+void leerTextoValido(const char *mensaje, char destino[], int tam);
+float ingresarFloatPositivo(const char *mensaje, float min, float max);
+int ingresarEnteroRango(const char *mensaje, int min, int max);
+int cargarPerfil(PerfilAtleta *perfil);
+void guardarPerfil(const PerfilAtleta *perfil);
+void configurarPerfilInicial(PerfilAtleta *perfil);
+void actualizarPesoYCreatina(PerfilAtleta *perfil, int esPeriodico);
+int obtenerUltimaSesion(SesionEntrenamiento *ultima);
+void guardarSesion(const SesionEntrenamiento *sesion);
+void mostrarProgresoFinal(const PerfilAtleta *perfil, const SesionEntrenamiento *actual,
+                          int hayAnterior, const SesionEntrenamiento *anterior);
+void registrarNuevaSesion(PerfilAtleta *perfil);
+void verHistorialSesiones(const PerfilAtleta *perfil);
+
+// Funcion principal
+int main(void)
+{
+    PerfilAtleta perfil = {0};
+    int opcion = 0;
+
+    crearCarpeta();
+
+    // [CRUD - READ / CREATE]: Si existe perfil previo lo lee; si no, lo crea
+    if (!cargarPerfil(&perfil))
+    {
+        configurarPerfilInicial(&perfil);
+    }
+
+    do
+    {
+        system("cls");
+        printf("============================================================\n");
+        printf("     CONTROL DE HIPERTROFIA, CREATINA Y PROGRESO (ESPE)\n");
+        printf("------------------------------------------------------------\n");
+        printf("  Atleta   : %s\n", perfil.nombre);
+        printf("  Peso     : %.2f kg | Creatina diaria: %.2f g/dia\n",
+               perfil.pesoActual, perfil.dosisCreatina);
+        printf("  Sesiones : %d totales (Faltan %d para proximo pesaje)\n",
+               perfil.totalSesiones,
+               FRECUENCIA_PESAJE - perfil.sesionesDesdePesaje);
+        printf("============================================================\n");
+        printf("  1. Registrar nueva sesion de entrenamiento\n");
+        printf("  2. Actualizar peso corporal y recalcular creatina\n");
+        printf("  3. Ver historial de sesiones y margen de volumen basura\n");
+        printf("  4. Salir\n");
+        printf("------------------------------------------------------------\n");
+
+        opcion = ingresarEnteroRango("Seleccione una opcion (1-4): ", 1, 4);
+
+        switch (opcion)
+        {
+            case 1:
+                // [CRUD - CREATE / UPDATE]: Crea una nueva sesion y actualiza contadores
+                registrarNuevaSesion(&perfil);
+                break;
+            case 2:
+                // [CRUD - UPDATE]: Actualiza peso y dosis de creatina en el perfil
+                actualizarPesoYCreatina(&perfil, 0);
+                break;
+            case 3:
+                // [CRUD - READ]: Lee y muestra todo el historial de sesiones guardadas
+                verHistorialSesiones(&perfil);
+                break;
+            case 4:
+                printf("\nSaliendo del sistema. Datos guardados en '%s'.\n", CARPETA);
+                break;
+        }
+    } while (opcion != 4);
+
+    return 0;
+}
+
+// Limpia el buffer del teclado
+void limpiarBuffer(void)
+{
+    int c = 0;
+    while ((c = getchar()) != '\n' && c != EOF)
+    {
+    }
+}
+
+// Crea la carpeta principal del proyecto si no existe
+void crearCarpeta(void)
+{
+    _mkdir(CARPETA);
+}
+
+// Lee texto validando que no este vacio ni contenga '|'
+void leerTextoValido(const char *mensaje, char destino[], int tam)
+{
+    char buffer[128];
+    int valido = 0;
+    size_t inicio = 0;
+    size_t fin = 0;
+    size_t len = 0;
+
+    do
+    {
+        valido = 1;
+        printf("%s", mensaje);
+
+        if (fgets(buffer, sizeof(buffer), stdin) == NULL)
+        {
+            valido = 0;
+            continue;
+        }
+
+        buffer[strcspn(buffer, "\n")] = '\0';
+
+        inicio = 0;
+        while (buffer[inicio] != '\0' && isspace((unsigned char)buffer[inicio]))
+        {
+            inicio++;
+        }
+
+        fin = strlen(buffer);
+        while (fin > inicio && isspace((unsigned char)buffer[fin - 1]))
+        {
+            fin--;
+        }
+
+        len = fin - inicio;
+        if (len == 0 || len >= (size_t)tam)
+        {
+            printf("  [!] Error: Ingrese entre 1 y %d caracteres.\n", tam - 1);
+            valido = 0;
+            continue;
+        }
+
+        strncpy(destino, buffer + inicio, len);
+        destino[len] = '\0';
+
+        if (strchr(destino, '|') != NULL)
+        {
+            printf("  [!] Error: No se permite el caracter '|'.\n");
+            valido = 0;
+        }
+    } while (!valido);
+}
+
+// Valida numeros decimales dentro de un rango
+float ingresarFloatPositivo(const char *mensaje, float min, float max)
+{
+    float valor = 0.0f;
+    int valido = 0;
+
+    do
+    {
+        printf("%s", mensaje);
+        valido = scanf("%f", &valor);
+        limpiarBuffer();
+
+        if (valido != 1 || valor < min || valor > max)
+        {
+            printf("  [!] Error: Ingrese un valor entre %.2f y %.2f.\n", min, max);
+            valido = 0;
+        }
+    } while (!valido);
+
+    return valor;
+}
+
+// Valida numeros enteros dentro de un rango
+int ingresarEnteroRango(const char *mensaje, int min, int max)
+{
+    int valor = 0;
+    int valido = 0;
+
+    do
+    {
+        printf("%s", mensaje);
+        valido = scanf("%d", &valor);
+        limpiarBuffer();
+
+        if (valido != 1 || valor < min || valor > max
