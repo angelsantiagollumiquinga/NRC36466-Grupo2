@@ -1,0 +1,786 @@
+// Registro Academico de Estudiantes (CRUD)
+// Autor: Luis Mateo Ayala Guala
+// NRC: 36466
+
+// Librerias
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+#include <direct.h>
+
+// Constantes
+#define CARPETA "estudiante"
+#define ARCHIVO "estudiante/estudiante.txt"
+#define ARCHIVO_TEMP "estudiante/temp.txt"
+#define LONG_ID 9
+#define NOTA_MIN 0.0f
+#define NOTA_MAX 20.0f
+#define NOTA_APROB 14.0f
+
+// Estructura del estudiante
+typedef struct
+{
+    char id[10];
+    char apellidos[50];
+    char nombres[50];
+    char correo[80];
+    float notaP1;
+    float notaP2;
+    float notaP3;
+    float promedio;
+    char estado[15];
+} Estudiante;
+
+// Prototipos de funciones
+void limpiarBuffer(void);
+void pausar(void);
+void crearCarpeta(void);
+void mostrarMenu(void);
+int ingresarOpcion(const char *mensaje, int min, int max);
+void leerTexto(const char *mensaje, char destino[], int tam);
+int validarID(const char entrada[], char idLimpio[]);
+void leerIDValido(const char *mensaje, char idDestino[]);
+int validarCorreo(const char correo[]);
+void leerCorreoValido(char correoDestino[], int tam);
+float ingresarNota(const char *mensaje);
+void calcularPromedio(Estudiante *est);
+void mostrarResumen(const Estudiante *est);
+int leerRegistroLinea(const char linea[], Estudiante *est);
+void escribirRegistro(FILE *archivo, const Estudiante *est);
+int existeID(const char idBuscado[]);
+int guardarEstudiante(const Estudiante *est);
+char preguntarSiNo(const char *mensaje);
+void registrarEstudiante(int *registros);
+void listarEstudiantes(void);
+void modificarEstudiante(void);
+void eliminarEstudiante(void);
+
+// Funcion principal
+int main(void)
+{
+    int opcion = 0;
+    int registrosSesion = 0;
+
+    crearCarpeta();
+
+    do
+    {
+        system("cls");
+        mostrarMenu();
+        opcion = ingresarOpcion("Seleccione una opcion (1-5): ", 1, 5);
+
+        switch (opcion)
+        {
+            case 1:
+                do
+                {
+                    system("cls");
+                    printf("======================================================\n");
+                    printf("  INGRESAR ESTUDIANTE  |  Guardados en sesion: %d\n", registrosSesion);
+                    printf("======================================================\n");
+                    registrarEstudiante(&registrosSesion);
+                } while (preguntarSiNo("\nDesea registrar otro estudiante? (S/N): ") == 'S');
+                break;
+
+            case 2:
+                listarEstudiantes();
+                break;
+
+            case 3:
+                modificarEstudiante();
+                break;
+
+            case 4:
+                eliminarEstudiante();
+                break;
+
+            case 5:
+                printf("\nSaliendo del programa. Archivo: %s\n", ARCHIVO);
+                break;
+        }
+    } while (opcion != 5);
+
+    return 0;
+}
+
+// Limpia los caracteres sobrantes del teclado
+void limpiarBuffer(void)
+{
+    int c = 0;
+    while ((c = getchar()) != '\n' && c != EOF)
+    {
+    }
+}
+
+// Espera a que el usuario presione Enter
+void pausar(void)
+{
+    printf("\nPresione Enter para continuar...");
+    getchar();
+}
+
+// Crea la carpeta estudiante si no existe
+void crearCarpeta(void)
+{
+    _mkdir(CARPETA);
+}
+
+// Muestra el menu principal
+void mostrarMenu(void)
+{
+    printf("======================================================\n");
+    printf("        REGISTRO DE ESTUDIANTES - ESPE\n");
+    printf("------------------------------------------------------\n");
+    printf("  1. Ingresar\n");
+    printf("  2. Listar\n");
+    printf("  3. Modificar\n");
+    printf("  4. Eliminar\n");
+    printf("  5. Salir\n");
+    printf("======================================================\n");
+}
+
+// Pide un numero entero dentro de un rango
+int ingresarOpcion(const char *mensaje, int min, int max)
+{
+    int opcion = 0;
+    int valido = 0;
+
+    do
+    {
+        printf("%s", mensaje);
+        valido = scanf("%d", &opcion);
+        limpiarBuffer();
+
+        if (valido != 1 || opcion < min || opcion > max)
+        {
+            printf("  [!] Error: Ingrese una opcion entre %d y %d.\n", min, max);
+            valido = 0;
+        }
+    } while (!valido);
+
+    return opcion;
+}
+
+// Lee cadenas evitando campos vacios o el simbolo '|'
+void leerTexto(const char *mensaje, char destino[], int tam)
+{
+    char buffer[128];
+    int valido = 0;
+    size_t inicio = 0;
+    size_t fin = 0;
+    size_t len = 0;
+
+    do
+    {
+        valido = 1;
+        printf("%s", mensaje);
+
+        if (fgets(buffer, sizeof(buffer), stdin) == NULL)
+        {
+            valido = 0;
+            continue;
+        }
+
+        if (strchr(buffer, '\n') == NULL)
+        {
+            limpiarBuffer();
+            printf("  [!] Error: Texto demasiado largo (max %d caracteres).\n", tam - 1);
+            valido = 0;
+            continue;
+        }
+
+        buffer[strcspn(buffer, "\n")] = '\0';
+
+        // Quitar espacios al inicio y al final
+        inicio = 0;
+        while (buffer[inicio] != '\0' && isspace((unsigned char)buffer[inicio]))
+        {
+            inicio++;
+        }
+
+        fin = strlen(buffer);
+        while (fin > inicio && isspace((unsigned char)buffer[fin - 1]))
+        {
+            fin--;
+        }
+
+        len = fin - inicio;
+        if (len == 0 || len >= (size_t)tam)
+        {
+            printf("  [!] Error: Ingrese un texto valido (1 a %d caracteres).\n", tam - 1);
+            valido = 0;
+            continue;
+        }
+
+        strncpy(destino, buffer + inicio, len);
+        destino[len] = '\0';
+
+        if (strchr(destino, '|') != NULL)
+        {
+            printf("  [!] Error: No se permite el caracter '|'.\n");
+            valido = 0;
+        }
+    } while (!valido);
+}
+
+// Valida que el ID tenga 'L' + 8 digitos
+int validarID(const char entrada[], char idLimpio[])
+{
+    int i = 0;
+
+    if (strlen(entrada) != LONG_ID)
+    {
+        return 0;
+    }
+
+    if (entrada[0] != 'L' && entrada[0] != 'l')
+    {
+        return 0;
+    }
+
+    for (i = 1; i < LONG_ID; i++)
+    {
+        if (!isdigit((unsigned char)entrada[i]))
+        {
+            return 0;
+        }
+    }
+
+    strcpy(idLimpio, entrada);
+    idLimpio[0] = 'L';
+    return 1;
+}
+
+// Pide y valida un ID institucional
+void leerIDValido(const char *mensaje, char idDestino[])
+{
+    char buffer[64];
+    int valido = 0;
+
+    do
+    {
+        printf("%s", mensaje);
+
+        if (fgets(buffer, sizeof(buffer), stdin) == NULL)
+        {
+            valido = 0;
+            continue;
+        }
+
+        if (strchr(buffer, '\n') == NULL)
+        {
+            limpiarBuffer();
+            printf("  [!] Error: El ID debe tener 'L' seguida de 8 digitos.\n");
+            continue;
+        }
+
+        buffer[strcspn(buffer, "\n")] = '\0';
+        valido = validarID(buffer, idDestino);
+
+        if (!valido)
+        {
+            printf("  [!] Error: El ID debe tener 'L' seguida de 8 digitos.\n");
+        }
+    } while (!valido);
+}
+
+// Valida que el correo termine en @espe.edu.ec
+int validarCorreo(const char correo[])
+{
+    const char dominio[] = "@espe.edu.ec";
+    size_t lc = strlen(correo);
+    size_t ld = strlen(dominio);
+    size_t i = 0;
+
+    if (lc <= ld)
+    {
+        return 0;
+    }
+
+    for (i = 0; i < lc; i++)
+    {
+        if (isspace((unsigned char)correo[i]))
+        {
+            return 0;
+        }
+    }
+
+    if (strchr(correo, '@') != (correo + lc - ld))
+    {
+        return 0;
+    }
+
+    return strcmp(correo + lc - ld, dominio) == 0;
+}
+
+// Pide y valida el correo institucional
+void leerCorreoValido(char correoDestino[], int tam)
+{
+    do
+    {
+        leerTexto("Ingrese correo (@espe.edu.ec): ", correoDestino, tam);
+        if (!validarCorreo(correoDestino))
+        {
+            printf("  [!] Error: El correo debe terminar en @espe.edu.ec.\n");
+        }
+    } while (!validarCorreo(correoDestino));
+}
+
+// Pide y valida una nota entre 0 y 20
+float ingresarNota(const char *mensaje)
+{
+    float nota = 0.0f;
+    int valido = 0;
+
+    do
+    {
+        printf("%s", mensaje);
+        valido = scanf("%f", &nota);
+        limpiarBuffer();
+
+        if (valido != 1 || nota < NOTA_MIN || nota > NOTA_MAX)
+        {
+            printf("  [!] Error: La nota debe estar entre %.0f y %.0f.\n", NOTA_MIN, NOTA_MAX);
+            valido = 0;
+        }
+    } while (!valido);
+
+    return nota;
+}
+
+// Calcula el promedio y define APROBADO o NO APROBADO
+void calcularPromedio(Estudiante *est)
+{
+    est->promedio = (est->notaP1 + est->notaP2 + est->notaP3) / 3.0f;
+
+    if (est->promedio >= NOTA_APROB)
+    {
+        strcpy(est->estado, "APROBADO");
+    }
+    else
+    {
+        strcpy(est->estado, "NO APROBADO");
+    }
+}
+
+// Muestra la ficha del estudiante en consola
+void mostrarResumen(const Estudiante *est)
+{
+    printf("\n------------------------------------------------------\n");
+    printf("  ID        : %s\n", est->id);
+    printf("  Apellidos : %s\n", est->apellidos);
+    printf("  Nombres   : %s\n", est->nombres);
+    printf("  Correo    : %s\n", est->correo);
+    printf("  Notas     : P1 = %.2f | P2 = %.2f | P3 = %.2f\n",
+           est->notaP1, est->notaP2, est->notaP3);
+    printf("  Promedio  : %.2f\n", est->promedio);
+    printf("  Estado    : %s\n", est->estado);
+    printf("------------------------------------------------------\n");
+}
+
+// Separa una linea del archivo delimitada por '|' en la estructura
+int leerRegistroLinea(const char linea[], Estudiante *est)
+{
+    return sscanf(linea, "%9[^|]|%49[^|]|%49[^|]|%79[^|]|%f|%f|%f|%f|%14[^\r\n]",
+                  est->id,
+                  est->apellidos,
+                  est->nombres,
+                  est->correo,
+                  &est->notaP1,
+                  &est->notaP2,
+                  &est->notaP3,
+                  &est->promedio,
+                  est->estado) == 9;
+}
+
+// Escribe un registro en el archivo con el formato delimitado por '|'
+void escribirRegistro(FILE *archivo, const Estudiante *est)
+{
+    fprintf(archivo,
+            "%s|%s|%s|%s|%.2f|%.2f|%.2f|%.2f|%s\n",
+            est->id,
+            est->apellidos,
+            est->nombres,
+            est->correo,
+            est->notaP1,
+            est->notaP2,
+            est->notaP3,
+            est->promedio,
+            est->estado);
+}
+
+// Verifica si ya existe un estudiante con ese ID en el archivo
+int existeID(const char idBuscado[])
+{
+    FILE *archivo = fopen(ARCHIVO, "r");
+    Estudiante est = {0};
+    char linea[300];
+
+    if (archivo == NULL)
+    {
+        return 0;
+    }
+
+    while (fgets(linea, sizeof(linea), archivo) != NULL)
+    {
+        if (leerRegistroLinea(linea, &est) && strcmp(est.id, idBuscado) == 0)
+        {
+            fclose(archivo);
+            return 1;
+        }
+    }
+
+    fclose(archivo);
+    return 0;
+}
+
+// Guarda el estudiante al final del archivo sin borrar lo anterior
+int guardarEstudiante(const Estudiante *est)
+{
+    FILE *archivo = fopen(ARCHIVO, "a");
+
+    if (archivo == NULL)
+    {
+        return 0;
+    }
+
+    escribirRegistro(archivo, est);
+    fclose(archivo);
+    return 1;
+}
+
+// Pregunta una confirmacion S/N
+char preguntarSiNo(const char *mensaje)
+{
+    char entrada[16];
+    char resp = '\0';
+
+    do
+    {
+        printf("%s", mensaje);
+
+        if (fgets(entrada, sizeof(entrada), stdin) != NULL)
+        {
+            if (strchr(entrada, '\n') == NULL)
+            {
+                limpiarBuffer();
+            }
+            else
+            {
+                entrada[strcspn(entrada, "\n")] = '\0';
+                if (strlen(entrada) == 1)
+                {
+                    resp = (char)toupper((unsigned char)entrada[0]);
+                }
+            }
+        }
+
+        if (resp != 'S' && resp != 'N')
+        {
+            printf("  [!] Opcion invalida. Ingrese S o N.\n");
+            resp = '\0';
+        }
+    } while (resp == '\0');
+
+    return resp;
+}
+
+// Opcion 1: Ingresar un nuevo estudiante
+void registrarEstudiante(int *registros)
+{
+    Estudiante est = {0};
+
+    printf("\n");
+    leerIDValido("Ingrese ID (Ej. L00007077)  : ", est.id);
+
+    if (existeID(est.id))
+    {
+        printf("  [!] Ya existe un estudiante con el ID %s. Use Modificar.\n", est.id);
+        return;
+    }
+
+    leerTexto("Ingrese apellidos           : ", est.apellidos, sizeof(est.apellidos));
+    leerTexto("Ingrese nombres             : ", est.nombres, sizeof(est.nombres));
+    leerCorreoValido(est.correo, sizeof(est.correo));
+
+    printf("\n");
+    est.notaP1 = ingresarNota("Ingrese Nota P1 (0 - 20)    : ");
+    est.notaP2 = ingresarNota("Ingrese Nota P2 (0 - 20)    : ");
+    est.notaP3 = ingresarNota("Ingrese Nota P3 (0 - 20)    : ");
+
+    calcularPromedio(&est);
+    mostrarResumen(&est);
+
+    if (guardarEstudiante(&est))
+    {
+        (*registros)++;
+        printf("  [OK] Registro guardado correctamente.\n");
+    }
+    else
+    {
+        printf("  [!] Error: No se pudo abrir el archivo '%s'.\n", ARCHIVO);
+    }
+}
+
+// Opcion 2: Listar todos los estudiantes guardados
+void listarEstudiantes(void)
+{
+    FILE *archivo = fopen(ARCHIVO, "r");
+    Estudiante est = {0};
+    char linea[300];
+    int total = 0;
+
+    system("cls");
+    printf("======================================================\n");
+    printf("              LISTA DE ESTUDIANTES\n");
+    printf("======================================================\n");
+
+    if (archivo == NULL)
+    {
+        printf("\n  Aun no hay estudiantes registrados.\n");
+        pausar();
+        return;
+    }
+
+    while (fgets(linea, sizeof(linea), archivo) != NULL)
+    {
+        if (leerRegistroLinea(linea, &est))
+        {
+            total++;
+            printf("\n[%d] %s | %s %s\n", total, est.id, est.apellidos, est.nombres);
+            printf("    Correo: %s\n", est.correo);
+            printf("    P1: %.2f | P2: %.2f | P3: %.2f | Prom: %.2f | %s\n",
+                   est.notaP1, est.notaP2, est.notaP3, est.promedio, est.estado);
+            printf("------------------------------------------------------\n");
+        }
+    }
+
+    fclose(archivo);
+
+    if (total == 0)
+    {
+        printf("\n  El archivo esta vacio.\n");
+    }
+    else
+    {
+        printf("\n  Total de estudiantes registrados: %d\n", total);
+    }
+
+    pausar();
+}
+
+// Opcion 3: Modificar los datos de un estudiante por su ID
+void modificarEstudiante(void)
+{
+    FILE *archivo = fopen(ARCHIVO, "r");
+    FILE *temp = NULL;
+    Estudiante est = {0};
+    char linea[300];
+    char idBuscado[10];
+    int encontrado = 0;
+    int cancelado = 0;
+    int campo = 0;
+
+    system("cls");
+    printf("======================================================\n");
+    printf("             MODIFICAR ESTUDIANTE\n");
+    printf("======================================================\n");
+
+    if (archivo == NULL)
+    {
+        printf("\n  Aun no hay estudiantes registrados.\n");
+        pausar();
+        return;
+    }
+
+    leerIDValido("\nIngrese el ID a modificar (Ej. L00007077): ", idBuscado);
+
+    temp = fopen(ARCHIVO_TEMP, "w");
+    if (temp == NULL)
+    {
+        fclose(archivo);
+        printf("  [!] Error: No se pudo crear el archivo temporal.\n");
+        pausar();
+        return;
+    }
+
+    while (fgets(linea, sizeof(linea), archivo) != NULL)
+    {
+        if (!leerRegistroLinea(linea, &est))
+        {
+            continue;
+        }
+
+        if (strcmp(est.id, idBuscado) == 0 && !encontrado)
+        {
+            encontrado = 1;
+            printf("\nDatos actuales:");
+            mostrarResumen(&est);
+
+            printf("  Que desea modificar?\n");
+            printf("  1. Apellidos\n");
+            printf("  2. Nombres\n");
+            printf("  3. Correo\n");
+            printf("  4. Notas (P1, P2 y P3)\n");
+            printf("  5. Todos los datos\n");
+            printf("  6. Cancelar\n");
+            campo = ingresarOpcion("Opcion (1-6): ", 1, 6);
+
+            switch (campo)
+            {
+                case 1:
+                    leerTexto("Nuevos apellidos            : ", est.apellidos, sizeof(est.apellidos));
+                    break;
+                case 2:
+                    leerTexto("Nuevos nombres              : ", est.nombres, sizeof(est.nombres));
+                    break;
+                case 3:
+                    leerCorreoValido(est.correo, sizeof(est.correo));
+                    break;
+                case 4:
+                    est.notaP1 = ingresarNota("Nueva Nota P1 (0 - 20)      : ");
+                    est.notaP2 = ingresarNota("Nueva Nota P2 (0 - 20)      : ");
+                    est.notaP3 = ingresarNota("Nueva Nota P3 (0 - 20)      : ");
+                    calcularPromedio(&est);
+                    break;
+                case 5:
+                    leerTexto("Nuevos apellidos            : ", est.apellidos, sizeof(est.apellidos));
+                    leerTexto("Nuevos nombres              : ", est.nombres, sizeof(est.nombres));
+                    leerCorreoValido(est.correo, sizeof(est.correo));
+                    est.notaP1 = ingresarNota("Nueva Nota P1 (0 - 20)      : ");
+                    est.notaP2 = ingresarNota("Nueva Nota P2 (0 - 20)      : ");
+                    est.notaP3 = ingresarNota("Nueva Nota P3 (0 - 20)      : ");
+                    calcularPromedio(&est);
+                    break;
+                case 6:
+                    cancelado = 1;
+                    break;
+            }
+
+            if (!cancelado)
+            {
+                printf("\nDatos actualizados:");
+                mostrarResumen(&est);
+            }
+        }
+
+        escribirRegistro(temp, &est);
+    }
+
+    fclose(archivo);
+    fclose(temp);
+
+    if (encontrado && !cancelado)
+    {
+        if (remove(ARCHIVO) == 0 && rename(ARCHIVO_TEMP, ARCHIVO) == 0)
+        {
+            printf("  [OK] Estudiante modificado correctamente.\n");
+        }
+        else
+        {
+            printf("  [!] Error: No se pudo actualizar el archivo.\n");
+        }
+    }
+    else
+    {
+        remove(ARCHIVO_TEMP);
+        if (!encontrado)
+        {
+            printf("\n  [!] No se encontro un estudiante con el ID %s.\n", idBuscado);
+        }
+        else
+        {
+            printf("\n  [!] Modificacion cancelada.\n");
+        }
+    }
+
+    pausar();
+}
+
+// Opcion 4: Eliminar un estudiante por su ID
+void eliminarEstudiante(void)
+{
+    FILE *archivo = fopen(ARCHIVO, "r");
+    FILE *temp = NULL;
+    Estudiante est = {0};
+    char linea[300];
+    char idBuscado[10];
+    int encontrado = 0;
+    int eliminado = 0;
+
+    system("cls");
+    printf("======================================================\n");
+    printf("              ELIMINAR ESTUDIANTE\n");
+    printf("======================================================\n");
+
+    if (archivo == NULL)
+    {
+        printf("\n  Aun no hay estudiantes registrados.\n");
+        pausar();
+        return;
+    }
+
+    leerIDValido("\nIngrese el ID a eliminar (Ej. L00007077): ", idBuscado);
+
+    temp = fopen(ARCHIVO_TEMP, "w");
+    if (temp == NULL)
+    {
+        fclose(archivo);
+        printf("  [!] Error: No se pudo crear el archivo temporal.\n");
+        pausar();
+        return;
+    }
+
+    while (fgets(linea, sizeof(linea), archivo) != NULL)
+    {
+        if (!leerRegistroLinea(linea, &est))
+        {
+            continue;
+        }
+
+        if (strcmp(est.id, idBuscado) == 0 && !encontrado)
+        {
+            encontrado = 1;
+            printf("\nRegistro encontrado:");
+            mostrarResumen(&est);
+
+            if (preguntarSiNo("Seguro que desea eliminar este estudiante? (S/N): ") == 'S')
+            {
+                eliminado = 1;
+                continue;
+            }
+        }
+
+        escribirRegistro(temp, &est);
+    }
+
+    fclose(archivo);
+    fclose(temp);
+
+    if (eliminado)
+    {
+        if (remove(ARCHIVO) == 0 && rename(ARCHIVO_TEMP, ARCHIVO) == 0)
+        {
+            printf("\n  [OK] Estudiante eliminado correctamente.\n");
+        }
+        else
+        {
+            printf("\n  [!] Error: No se pudo actualizar el archivo.\n");
+        }
+    }
+    else
+    {
+        remove(ARCHIVO_TEMP);
+        if (!encontrado)
+        {
+            printf("\n  [!] No se encontro un estudiante con el ID %s.\n", idBuscado);
+        }
+        else
+        {
+            printf("\n  [!] Eliminacion cancelada.\n");
+        }
+    }
+
+    pausar();
+}
