@@ -87,6 +87,7 @@ int main(void)
         system("cls");
         printf("       Bienvenido a nuestro programa estimado/a usuario\n");
         printf("           Programa realizado por el Grupo 2 \n");
+        printf("                       NRC-36466        \n");
         printf("Integrado por: Ayala.L, Llumiquinga.A, Falcon.J, Sanguano.G\n");
         printf("==================================================================\n");
         printf("      CONTROL DE HIPERTROFIA, CREATINA Y PROGRESO (ESPE)\n");
@@ -867,4 +868,4 @@ void verHistorialSesiones(const PerfilAtleta *perfil)
     printf("  Nota: Margen positivo = series antes del volumen basura; negativo = exceso.\n");
     printf("\n  Presione Enter para volver al menu...");
     getchar();
-}
+}  //FIN
