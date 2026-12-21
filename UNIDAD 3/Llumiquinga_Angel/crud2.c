@@ -1,3 +1,4 @@
+//revisado INg Ruiz J
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
